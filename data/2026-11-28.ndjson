@@ -1695,3 +1695,6 @@
 {"k":"run","id":1621,"ts":1795902019554,"metered_calls":6,"route_calls":0,"errors":1,"ms":6302}
 {"k":"ps","run_id":1621,"ts":1795902019554,"point":"Londres-Paris","status":"quota","http":429,"ms":6301,"seen":0,"airborne":0,"routed":0,"coherent":0,"b25":0,"b50":0,"b90":0,"b180":0,"b360":0}
 {"k":"ps","run_id":1621,"ts":1795902019554,"point":"MUNDO","status":"ok","http":null,"ms":null,"seen":10,"airborne":0,"routed":0,"coherent":654,"b25":129,"b50":119,"b90":105,"b180":70,"b360":37}
+{"k":"run","id":1622,"ts":1795902621873,"metered_calls":6,"route_calls":0,"errors":1,"ms":538}
+{"k":"ps","run_id":1622,"ts":1795902621873,"point":"Nova York","status":"quota","http":429,"ms":537,"seen":0,"airborne":0,"routed":0,"coherent":0,"b25":0,"b50":0,"b90":0,"b180":0,"b360":0}
+{"k":"ps","run_id":1622,"ts":1795902621873,"point":"MUNDO","status":"ok","http":null,"ms":null,"seen":1,"airborne":0,"routed":0,"coherent":157,"b25":19,"b50":27,"b90":51,"b180":10,"b360":4}
