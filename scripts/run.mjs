@@ -1,4 +1,4 @@
-// Uma coleta. Roda no GitHub Actions a cada 10 min (ou no seu computador: node scripts/run.mjs).
+// Uma coleta. Roda no GitHub Actions a cada 15 min (ou no seu computador: node scripts/run.mjs).
 // 1. carrega o histórico de data/ num SQLite em memória
 // 2. faz a coleta (src/index.js)
 // 3. acrescenta as linhas novas em data/AAAA-MM-DD.ndjson e regrava data/watch-active.json
@@ -42,7 +42,12 @@ if (fs.existsSync(ACTIVE)) for (const row of JSON.parse(fs.readFileSync(ACTIVE, 
 const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : {};
 const maxRun = all('SELECT COALESCE(MAX(id), 0) AS m FROM runs')[0].m;
 
-// 2. coleta
+// 2. coleta (respeita Retry-After gravado em state.json para evitar revogação da chave em 429)
+if (state.retryUntil && now < state.retryUntil) {
+  console.log(`coleta pausada por cota (429) até ${new Date(state.retryUntil).toISOString()} — nenhuma chamada enviada ao adsb.lol`);
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'publish=false\n');
+  process.exit(0);
+}
 const env = { DB, ADSBLOL_KEY: process.env.ADSBLOL_KEY || '', snapshotsLite: fs.existsSync(LITE) ? JSON.parse(fs.readFileSync(LITE, 'utf8')) : {} };
 // Rotas: base aberta do VRS se a pasta existir (o workflow baixa uma vez por dia); senão, routeset do adsb.lol.
 const sdDir = process.env.STANDING_DATA_DIR || path.join(root, 'standing-data');
@@ -52,6 +57,8 @@ if (fs.existsSync(sdDir)) {
   env.routeLookup = vrs.lookup;
 }
 const result = await collect(env, now);
+if (result.retryUntil) state.retryUntil = result.retryUntil;
+else delete state.retryUntil;
 
 // 2b. publica os voos no R2 para o app (só se os segredos R2_* existirem)
 const r2 = criarR2();

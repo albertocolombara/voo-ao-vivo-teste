@@ -10,9 +10,10 @@ const API = 'https://api.adsb.lol';
 const RADIUS_NM = 250;
 const SPACING_MS = 2500; // pausa entre chamadas que contam na cota (evita 429)
 
-// Modo mundial: regiões espalhadas pelos fusos horários, consultadas em rodízio a cada execução (10 min).
-// Sem chave (500 chamadas/dia): 9 regiões, 3 por execução -> cada região a cada 30 min, 432/dia.
-// Com chave (1.000/dia, 300/h): 12 regiões, 6 por execução -> cada região a cada 20 min, 864/dia (36/h).
+// Modo mundial: regiões espalhadas pelos fusos horários, consultadas em rodízio a cada execução (15 min).
+// Sem chave (500 chamadas/dia): 9 regiões, 3 por execução -> cada região a cada 45 min, 288/dia.
+// Com chave (1.000/dia, 5.000/semana, 300/h): 12 regiões, 6 por execução -> cada região a cada 30 min, 576/dia (4.032/semana).
+const INTERVAL_MS = 15 * 60000;
 export const WORLD_POINTS = [
   { id: 'Londres-Paris', lat: 50.5, lon: 0.5 },
   { id: 'Nova York', lat: 40.6, lon: -73.8 },
@@ -31,7 +32,7 @@ export const WORLD_POINTS = [
 const plan = (env) =>
   env.ADSBLOL_KEY ? { points: WORLD_POINTS, groups: 2 } : { points: WORLD_POINTS.slice(0, 9), groups: 3 };
 const MUNDO = 'MUNDO';
-const FRESH_MS = 40 * 60000; // fotos de região com até 40 min entram na soma mundial
+const FRESH_MS = 50 * 60000; // fotos de região com até 50 min entram na soma mundial (ciclo de 30 min + folga)
 const RADIUS_KM = RADIUS_NM * 1.852;
 
 const BUCKETS = [
@@ -143,7 +144,18 @@ async function fetchPoint(env, p) {
   try {
     const res = await fetch(`${API}/v2/point/${p.lat}/${p.lon}/${RADIUS_NM}`, { headers });
     const ms = Date.now() - t0;
-    if (res.status === 429) return { status: 'quota', http: 429, ms, ac: [] };
+    if (res.status === 429) {
+      const ra = res.headers?.get('retry-after');
+      const reset = res.headers?.get('x-ratelimit-reset');
+      let retryAfterSec = null;
+      if (ra != null) {
+        const n = Number(ra);
+        retryAfterSec = Number.isFinite(n) ? Math.max(0, n) : Math.max(0, Math.ceil((Date.parse(ra) - Date.now()) / 1000));
+      } else if (reset != null && Number.isFinite(Number(reset))) {
+        retryAfterSec = Math.max(0, Number(reset));
+      }
+      return { status: 'quota', http: 429, ms, ac: [], retryAfterSec };
+    }
     if (!res.ok) return { status: 'error', http: res.status, ms, ac: [] };
     const body = await res.json();
     return { status: 'ok', http: res.status, ms, ac: Array.isArray(body.ac) ? body.ac : [] };
@@ -196,18 +208,22 @@ function emptyStats() {
 export async function collect(env, now = Date.now()) {
   const t0 = Date.now();
   const { points: all, groups } = plan(env);
-  const slot = Math.floor(now / 600000) % groups;
+  const slot = Math.floor(now / INTERVAL_MS) % groups;
   const points = all.filter((_, i) => i % groups === slot);
 
   // 1. aviões por região (chamadas que contam na cota)
   const raw = [];
   let errors = 0;
+  let retryUntil = null;
   for (let i = 0; i < points.length; i++) {
     if (i > 0) await sleep(SPACING_MS);
     const r = await fetchPoint(env, points[i]);
     if (r.status !== 'ok') errors++;
     raw.push({ point: points[i], ...r, air: r.ac.filter(airborne) });
-    if (r.status === 'quota') break; // recusas repetidas podem revogar a chave: para e tenta na próxima execução
+    if (r.status === 'quota') {
+      if (r.retryAfterSec) retryUntil = now + r.retryAfterSec * 1000;
+      break; // recusas repetidas podem revogar a chave: para e respeita Retry-After
+    }
   }
 
   // 2. rotas, sem repetir indicativo
@@ -278,7 +294,7 @@ export async function collect(env, now = Date.now()) {
   const runId = await env.DB.prepare(
     'INSERT INTO runs (ts, metered_calls, route_calls, errors, ms) VALUES (?, ?, ?, ?, ?) RETURNING id'
   )
-    .bind(now, points.length, routeCalls, errors, Date.now() - t0)
+    .bind(now, raw.length, routeCalls, errors, Date.now() - t0)
     .first('id');
 
   const stmts = rows.map((s) =>
@@ -293,7 +309,7 @@ export async function collect(env, now = Date.now()) {
   // 6. acompanhamento de pouso
   await trackLandings(env, now, new Set(flightsByPoint.keys()), airMap, flightsByPoint);
 
-  return { runId, rows, routeCalls, errors, failures, flightsByPoint };
+  return { runId, rows, routeCalls, errors, failures, flightsByPoint, retryUntil };
 }
 
 const destPointOf = (lat, lon) => WORLD_POINTS.find((p) => distKm(p.lat, p.lon, lat, lon) < WATCH_DEST_KM) || null;

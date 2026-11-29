@@ -2,7 +2,7 @@ name: Coleta de voos
 
 on:
   # Sem agendamento do GitHub: ele disparava raramente e gerava coletas duplicadas.
-  # disparo manual (botão Run workflow) e externo (cron-job.org, a cada 10 min).
+  # disparo manual (botão Run workflow) e externo (cron-job.org, a cada 15 min).
   # O disparo externo manda publicar=false, para o painel continuar sendo publicado 1x por hora.
   workflow_dispatch:
     inputs:
