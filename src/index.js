@@ -12,7 +12,7 @@ const SPACING_MS = 2500; // pausa entre chamadas que contam na cota (evita 429)
 
 // Modo mundial: regiões espalhadas pelos fusos horários, consultadas em rodízio a cada execução (15 min).
 // Sem chave (500 chamadas/dia): 9 regiões, 3 por execução -> cada região a cada 45 min, 288/dia.
-// Com chave (1.000/dia, 5.000/semana, 300/h): 12 regiões, 6 por execução -> cada região a cada 30 min, 576/dia (4.032/semana).
+// Com chave (1.000/dia, 5.000/semana, 300/h): 14 regiões, 7 por execução -> cada região a cada 30 min, 672/dia (4.704/semana).
 const INTERVAL_MS = 15 * 60000;
 export const WORLD_POINTS = [
   { id: 'Londres-Paris', lat: 50.5, lon: 0.5 },
@@ -28,6 +28,8 @@ export const WORLD_POINTS = [
   { id: 'Istambul', lat: 41.0, lon: 28.9 },
   { id: 'Singapura', lat: 1.4, lon: 103.9 },
   { id: 'Dallas-Atlanta', lat: 33.3, lon: -90.5 },
+  { id: 'Buenos Aires', lat: -34.6, lon: -58.4 },
+  { id: 'Joanesburgo', lat: -26.1, lon: 28.2 },
 ];
 const plan = (env) =>
   env.ADSBLOL_KEY ? { points: WORLD_POINTS, groups: 2 } : { points: WORLD_POINTS.slice(0, 9), groups: 3 };
