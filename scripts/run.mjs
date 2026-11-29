@@ -57,8 +57,27 @@ if (fs.existsSync(sdDir)) {
   env.routeLookup = vrs.lookup;
 }
 const result = await collect(env, now);
-if (result.retryUntil) state.retryUntil = result.retryUntil;
-else delete state.retryUntil;
+const deuQuota = result.rows.some((r) => r.status === 'quota');
+if (deuQuota) {
+  state.quotaStreak = (state.quotaStreak || 0) + 1;
+  // Permite até 2 novas tentativas (3 execuções seguidas com 429) antes de pausar por janela longa.
+  if (state.quotaStreak >= 3) {
+    if (result.retryUntil) {
+      state.retryUntil = result.retryUntil;
+    } else {
+      // Fallback: próxima segunda-feira 00:00 UTC
+      const d = new Date(now);
+      const diasAteSegunda = ((8 - d.getUTCDay()) % 7) || 7;
+      state.retryUntil = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + diasAteSegunda, 0, 0, 0);
+    }
+    console.log(`cota (429) por ${state.quotaStreak} execuções seguidas — pausando chamadas até ${new Date(state.retryUntil).toISOString()}`);
+  } else {
+    console.log(`cota (429) tentativa ${state.quotaStreak}/3 — tentará novamente na próxima execução`);
+  }
+} else {
+  delete state.quotaStreak;
+  delete state.retryUntil;
+}
 
 // 2b. publica os voos no R2 para o app (só se os segredos R2_* existirem)
 const r2 = criarR2();
