@@ -146,3 +146,12 @@
 {"k":"ps","run_id":1642,"ts":1795999518492,"point":"Dallas-Atlanta","status":"ok","http":200,"ms":138,"seen":311,"airborne":306,"routed":225,"coherent":134,"b25":23,"b50":51,"b90":27,"b180":13,"b360":5}
 {"k":"ps","run_id":1642,"ts":1795999518492,"point":"Joanesburgo","status":"ok","http":200,"ms":120,"seen":3,"airborne":1,"routed":1,"coherent":1,"b25":0,"b50":0,"b90":0,"b180":1,"b360":0}
 {"k":"ps","run_id":1642,"ts":1795999518492,"point":"MUNDO","status":"ok","http":null,"ms":null,"seen":14,"airborne":0,"routed":0,"coherent":1035,"b25":216,"b50":174,"b90":184,"b180":141,"b360":74}
+{"k":"run","id":1643,"ts":1796000428683,"metered_calls":7,"route_calls":0,"errors":0,"ms":17015}
+{"k":"ps","run_id":1643,"ts":1796000428683,"point":"Londres-Paris","status":"ok","http":200,"ms":597,"seen":43,"airborne":21,"routed":19,"coherent":17,"b25":3,"b50":2,"b90":3,"b180":1,"b360":0}
+{"k":"ps","run_id":1643,"ts":1796000428683,"point":"Tóquio","status":"ok","http":200,"ms":149,"seen":193,"airborne":143,"routed":132,"coherent":116,"b25":34,"b50":20,"b90":10,"b180":12,"b360":2}
+{"k":"ps","run_id":1643,"ts":1796000428683,"point":"Los Angeles","status":"ok","http":200,"ms":191,"seen":483,"airborne":352,"routed":179,"coherent":118,"b25":42,"b50":11,"b90":15,"b180":10,"b360":1}
+{"k":"ps","run_id":1643,"ts":1796000428683,"point":"Dubai","status":"ok","http":200,"ms":182,"seen":133,"airborne":113,"routed":103,"coherent":94,"b25":20,"b50":9,"b90":15,"b180":15,"b360":13}
+{"k":"ps","run_id":1643,"ts":1796000428683,"point":"São Paulo","status":"ok","http":200,"ms":157,"seen":83,"airborne":71,"routed":60,"coherent":49,"b25":7,"b50":9,"b90":8,"b180":0,"b360":8}
+{"k":"ps","run_id":1643,"ts":1796000428683,"point":"Singapura","status":"ok","http":200,"ms":157,"seen":44,"airborne":41,"routed":39,"coherent":36,"b25":5,"b50":5,"b90":11,"b180":4,"b360":2}
+{"k":"ps","run_id":1643,"ts":1796000428683,"point":"Buenos Aires","status":"ok","http":200,"ms":168,"seen":20,"airborne":18,"routed":17,"coherent":16,"b25":4,"b50":1,"b90":4,"b180":0,"b360":1}
+{"k":"ps","run_id":1643,"ts":1796000428683,"point":"MUNDO","status":"ok","http":null,"ms":null,"seen":14,"airborne":0,"routed":0,"coherent":1070,"b25":226,"b50":171,"b90":185,"b180":130,"b360":68}
