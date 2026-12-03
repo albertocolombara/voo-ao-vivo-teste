@@ -1,0 +1,75 @@
+# Mede o pico de memória (RSS) e o tempo de CPU do coletor e das nuvens,
+# para decidir se a máquina E2.1.Micro da Oracle (1 GB) dá conta.
+# Só roda manualmente. Não grava nada no repositório.
+name: Medir memória
+
+on:
+  workflow_dispatch:
+
+jobs:
+  nuvens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: nuvens
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: nuvens
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow numpy boto3
+      - run: command -v /usr/bin/time || (sudo apt-get -qq update && sudo apt-get -qq install -y time)
+      - name: Nuvens com 8 em paralelo (como hoje)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: /usr/bin/time -v python nuvens/gerar.py --paralelo 8 2> >(tee tempo8.txt >&2)
+      - name: Nuvens com 2 em paralelo
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: /usr/bin/time -v python nuvens/gerar.py --paralelo 2 2> >(tee tempo2.txt >&2)
+      - name: Resumo
+        run: |
+          for f in tempo8.txt tempo2.txt; do
+            echo "== $f"
+            grep -E "Maximum resident|Elapsed|User time|System time|Percent of CPU" "$f"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+
+  coleta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: coleta
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Baixar base de rotas
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/vradarserver/standing-data standing-data
+          git -C standing-data sparse-checkout set routes airports
+          rm -rf standing-data/.git
+      - run: command -v /usr/bin/time || (sudo apt-get -qq update && sudo apt-get -qq install -y time)
+      - name: Coletar (sem publicar o painel, sem salvar no repositório)
+        env:
+          ADSBLOL_KEY: ${{ secrets.ADSBLOL_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          FORCE_PUBLISH: '0'
+        run: /usr/bin/time -v node --no-warnings scripts/run.mjs 2> >(tee tempo.txt >&2)
+      - name: Resumo
+        run: |
+          echo "== coleta"
+          grep -E "Maximum resident|Elapsed|User time|System time|Percent of CPU" tempo.txt | tee -a "$GITHUB_STEP_SUMMARY"
