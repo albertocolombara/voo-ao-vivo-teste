@@ -85,9 +85,17 @@ diffuseColor.rgb*=mix(1.0,0.28,wl);`)
   .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 normal=normalize(normal+vec3(g1-0.5,g2-0.5,0.0)*0.06);`);
 }; };
+// Dois formatos de medalha:
+// - antigo (v1): ~2 unidades de diâmetro, material liso; a vitrine define cor, rugosidade e o grão jateado;
+// - novo (exportado do Blender com bake, desde o Japão v2): 50 mm em metros, com mapas de cor,
+//   rugosidade/metálico e normal. O material vem pronto e não é alterado aqui.
+// Nos dois casos a medalha é ajustada para 1,99 unidade de diâmetro, o tamanho que a câmera enquadra.
 const prep = (m) => { m.rotation.x = Math.PI / 2;
-  const bb = new THREE.Box3().setFromObject(m), c = bb.getCenter(new THREE.Vector3());
-  m.position.sub(c); m.traverse((o) => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; const mt = o.material;
+  let assado = false; m.traverse((o) => { if (o.isMesh && o.material.normalMap) assado = true; });
+  const bb = new THREE.Box3().setFromObject(m), c = bb.getCenter(new THREE.Vector3()), t = bb.getSize(new THREE.Vector3());
+  const k = 1.99 / Math.max(t.x, t.y); m.scale.setScalar(k); m.position.copy(c).multiplyScalar(-k);
+  m.traverse((o) => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; const mt = o.material;
+    if (assado) return;
     if (/acetinado/i.test(mt.name)) { mt.roughness = 0.24; mt.color.setRGB(0.92, 0.93, 0.94); frost(mt); }
     else { mt.roughness = 0.03; mt.color.setRGB(0.92, 0.93, 0.94); }
   }); return m; };
