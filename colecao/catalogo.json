@@ -183,6 +183,19 @@
    "modelo3d": "colecao/medalhas/medalha-gb-v1.glb",
    "giro": "colecao/medalhas/medalha-gb-giro-v1.webp",
    "disponivelDesde": null
+  },
+  {
+   "id": "pais-za",
+   "pais": "ZA",
+   "tipo": "pais",
+   "metal": "niquel",
+   "preco": 200,
+   "nome": "África do Sul",
+   "nomeNativo": "South Africa",
+   "motivo": "Springbok",
+   "imagem2d": "colecao/medalhas/medalha-za-v1.webp",
+   "modelo3d": "colecao/medalhas/medalha-za-v1.glb",
+   "disponivelDesde": null
   }
  ]
 }
