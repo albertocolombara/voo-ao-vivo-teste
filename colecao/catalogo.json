@@ -178,10 +178,10 @@
    "preco": 200,
    "nome": "Reino Unido",
    "nomeNativo": "United Kingdom",
-   "motivo": "Big Ben",
-   "imagem2d": "colecao/medalhas/medalha-gb-v1.webp",
-   "modelo3d": "colecao/medalhas/medalha-gb-v1.glb",
-   "giro": "colecao/medalhas/medalha-gb-giro-v1.webp",
+   "motivo": "Leão Coroado",
+   "imagem2d": "colecao/medalhas/medalha-gb-v2.webp",
+   "modelo3d": "colecao/medalhas/medalha-gb-v2.glb",
+   "giro": null,
    "disponivelDesde": null
   },
   {
