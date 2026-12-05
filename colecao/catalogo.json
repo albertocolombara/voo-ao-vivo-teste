@@ -235,6 +235,19 @@
    "imagem2d": "colecao/medalhas/medalha-ae-v1.webp",
    "modelo3d": "colecao/medalhas/medalha-ae-v1.glb",
    "disponivelDesde": null
+  },
+  {
+   "id": "pais-cn",
+   "pais": "CN",
+   "tipo": "pais",
+   "metal": "niquel",
+   "preco": 200,
+   "nome": "China",
+   "nomeNativo": "中国",
+   "motivo": "Dragão",
+   "imagem2d": "colecao/medalhas/medalha-cn-v1.webp",
+   "modelo3d": "colecao/medalhas/medalha-cn-v1.glb",
+   "disponivelDesde": null
   }
  ]
 }
