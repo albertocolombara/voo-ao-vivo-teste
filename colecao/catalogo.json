@@ -108,10 +108,10 @@
    "preco": 200,
    "nome": "EUA",
    "nomeNativo": "United States",
-   "motivo": "Estátua da Liberdade",
-   "imagem2d": "colecao/medalhas/medalha-us-v1.webp",
-   "modelo3d": "colecao/medalhas/medalha-us-v1.glb",
-   "giro": "colecao/medalhas/medalha-us-giro-v1.webp",
+   "motivo": "Águia-careca",
+   "imagem2d": "colecao/medalhas/medalha-us-v2.webp",
+   "modelo3d": "colecao/medalhas/medalha-us-v2.glb",
+   "giro": null,
    "disponivelDesde": null
   },
   {
