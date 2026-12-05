@@ -122,9 +122,9 @@
    "preco": 200,
    "nome": "Argentina",
    "nomeNativo": "Argentina",
-   "motivo": null,
-   "imagem2d": null,
-   "modelo3d": null,
+   "motivo": "Sol de Maio",
+   "imagem2d": "colecao/medalhas/medalha-ar-v1.webp",
+   "modelo3d": "colecao/medalhas/medalha-ar-v1.glb",
    "giro": null,
    "disponivelDesde": null
   },
