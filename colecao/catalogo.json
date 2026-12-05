@@ -80,9 +80,9 @@
    "preco": 200,
    "nome": "Alemanha",
    "nomeNativo": "Deutschland",
-   "motivo": null,
-   "imagem2d": null,
-   "modelo3d": null,
+   "motivo": "Águia Federal",
+   "imagem2d": "colecao/medalhas/medalha-de-v1.webp",
+   "modelo3d": "colecao/medalhas/medalha-de-v1.glb",
    "giro": null,
    "disponivelDesde": null
   },
