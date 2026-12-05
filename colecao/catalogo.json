@@ -66,9 +66,9 @@
    "preco": 200,
    "nome": "Itália",
    "nomeNativo": "Italia",
-   "motivo": null,
-   "imagem2d": null,
-   "modelo3d": null,
+   "motivo": "Italia Turrita",
+   "imagem2d": "colecao/medalhas/medalha-it-v1.webp",
+   "modelo3d": "colecao/medalhas/medalha-it-v1.glb",
    "giro": null,
    "disponivelDesde": null
   },
