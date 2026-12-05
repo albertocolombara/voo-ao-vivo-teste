@@ -248,6 +248,19 @@
    "imagem2d": "colecao/medalhas/medalha-cn-v1.webp",
    "modelo3d": "colecao/medalhas/medalha-cn-v1.glb",
    "disponivelDesde": null
+  },
+  {
+   "id": "pais-eg",
+   "pais": "EG",
+   "tipo": "pais",
+   "metal": "niquel",
+   "preco": 200,
+   "nome": "Egito",
+   "nomeNativo": "مصر",
+   "motivo": "Hórus",
+   "imagem2d": "colecao/medalhas/medalha-eg-v1.webp",
+   "modelo3d": "colecao/medalhas/medalha-eg-v1.glb",
+   "disponivelDesde": null
   }
  ]
 }
