@@ -196,6 +196,19 @@
    "imagem2d": "colecao/medalhas/medalha-za-v1.webp",
    "modelo3d": "colecao/medalhas/medalha-za-v1.glb",
    "disponivelDesde": null
+  },
+  {
+   "id": "pais-ca",
+   "pais": "CA",
+   "tipo": "pais",
+   "metal": "niquel",
+   "preco": 200,
+   "nome": "Canadá",
+   "nomeNativo": "Canada",
+   "motivo": "Folha de bordo",
+   "imagem2d": "colecao/medalhas/medalha-ca-v1.webp",
+   "modelo3d": "colecao/medalhas/medalha-ca-v1.glb",
+   "disponivelDesde": null
   }
  ]
 }
