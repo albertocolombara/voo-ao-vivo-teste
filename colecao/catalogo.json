@@ -52,10 +52,10 @@
    "preco": 200,
    "nome": "França",
    "nomeNativo": "France",
-   "motivo": "Torre Eiffel",
-   "imagem2d": "colecao/medalhas/medalha-fr-v1.webp",
-   "modelo3d": "colecao/medalhas/medalha-fr-v1.glb",
-   "giro": "colecao/medalhas/medalha-fr-giro-v1.webp",
+   "motivo": "Galo Gaulês",
+   "imagem2d": "colecao/medalhas/medalha-fr-v2.webp",
+   "modelo3d": "colecao/medalhas/medalha-fr-v2.glb",
+   "giro": null,
    "disponivelDesde": null
   },
   {
