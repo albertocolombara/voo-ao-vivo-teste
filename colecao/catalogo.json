@@ -209,6 +209,19 @@
    "imagem2d": "colecao/medalhas/medalha-ca-v1.webp",
    "modelo3d": "colecao/medalhas/medalha-ca-v1.glb",
    "disponivelDesde": null
+  },
+  {
+   "id": "pais-au",
+   "pais": "AU",
+   "tipo": "pais",
+   "metal": "niquel",
+   "preco": 200,
+   "nome": "Austrália",
+   "nomeNativo": "Australia",
+   "motivo": "Canguru",
+   "imagem2d": "colecao/medalhas/medalha-au-v1.webp",
+   "modelo3d": "colecao/medalhas/medalha-au-v1.glb",
+   "disponivelDesde": null
   }
  ]
 }
