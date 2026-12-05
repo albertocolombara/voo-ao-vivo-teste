@@ -222,6 +222,19 @@
    "imagem2d": "colecao/medalhas/medalha-au-v1.webp",
    "modelo3d": "colecao/medalhas/medalha-au-v1.glb",
    "disponivelDesde": null
+  },
+  {
+   "id": "pais-ae",
+   "pais": "AE",
+   "tipo": "pais",
+   "metal": "niquel",
+   "preco": 200,
+   "nome": "Emirados Árabes Unidos",
+   "nomeNativo": "الإمارات العربية المتحدة",
+   "motivo": "Falcão",
+   "imagem2d": "colecao/medalhas/medalha-ae-v1.webp",
+   "modelo3d": "colecao/medalhas/medalha-ae-v1.glb",
+   "disponivelDesde": null
   }
  ]
 }
