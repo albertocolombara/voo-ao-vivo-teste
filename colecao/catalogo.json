@@ -164,10 +164,10 @@
    "preco": 200,
    "nome": "Brasil",
    "nomeNativo": "Brasil",
-   "motivo": "Pão de Açúcar",
-   "imagem2d": "colecao/medalhas/medalha-br-v1.webp",
-   "modelo3d": "colecao/medalhas/medalha-br-v1.glb",
-   "giro": "colecao/medalhas/medalha-br-giro-v1.webp",
+   "motivo": "Cruzeiro do Sul",
+   "imagem2d": "colecao/medalhas/medalha-br-v2.webp",
+   "modelo3d": "colecao/medalhas/medalha-br-v2.glb",
+   "giro": null,
    "disponivelDesde": null
   },
   {
