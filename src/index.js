@@ -207,11 +207,22 @@ function emptyStats() {
 }
 
 // ---------- coleta (cron) ----------
-export async function collect(env, now = Date.now()) {
-  const t0 = Date.now();
+// Regiões consultadas nesta rodada (cada uma é uma chamada que conta na cota).
+export function pontosDaRodada(env, now = Date.now()) {
   const { points: all, groups } = plan(env);
   const slot = Math.floor(now / INTERVAL_MS) % groups;
-  const points = all.filter((_, i) => i % groups === slot);
+  return all.filter((_, i) => i % groups === slot);
+}
+
+// Chamadas que a rodada deve fazer e que contam na cota: uma por região.
+// O routeset não conta na cota (ver schema.sql, runs.route_calls).
+export function chamadasPrevistas(env, now = Date.now()) {
+  return pontosDaRodada(env, now).length;
+}
+
+export async function collect(env, now = Date.now()) {
+  const t0 = Date.now();
+  const points = pontosDaRodada(env, now);
 
   // 1. aviões por região (chamadas que contam na cota)
   const raw = [];
@@ -311,7 +322,9 @@ export async function collect(env, now = Date.now()) {
   // 6. acompanhamento de pouso
   await trackLandings(env, now, new Set(flightsByPoint.keys()), airMap, flightsByPoint);
 
-  return { runId, rows, routeCalls, errors, failures, flightsByPoint, retryUntil };
+  // Chamadas enviadas ao adsb.lol que contam na cota (inclui as recusadas com 429).
+  const metered = raw.length;
+  return { runId, rows, routeCalls, metered, errors, failures, flightsByPoint, retryUntil };
 }
 
 const destPointOf = (lat, lon) => WORLD_POINTS.find((p) => distKm(p.lat, p.lon, lat, lon) < WATCH_DEST_KM) || null;

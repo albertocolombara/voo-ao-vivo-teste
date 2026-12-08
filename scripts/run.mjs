@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from '../src/db.mjs';
-import { collect, computeStats, renderStats, flightsResponse, ATTRIBUTION, AREAS } from '../src/index.js';
+import { collect, computeStats, renderStats, flightsResponse, chamadasPrevistas, ATTRIBUTION, AREAS } from '../src/index.js';
+import { decidir, registrar, reconstruir } from '../src/orcamento.mjs';
 import { criarR2 } from '../src/r2.mjs';
 import { publicarNoR2 } from '../src/publicar.mjs';
 import { createVrsRoutes } from '../src/routes-vrs.mjs';
@@ -56,7 +57,21 @@ if (fs.existsSync(sdDir)) {
   vrs = createVrsRoutes(sdDir);
   env.routeLookup = vrs.lookup;
 }
+// 2a. orçamento semanal e diário de chamadas (ver src/orcamento.mjs)
+if (reconstruir(state, all('SELECT ts, metered_calls FROM runs'), now)) {
+  console.log('orçamento: registro de chamadas reconstruído a partir do histórico de coletas');
+}
+const previstas = chamadasPrevistas(env, now);
+const orcamento = decidir(state, now, previstas);
+if (!orcamento.permitir) {
+  registrar(state, now, 0);
+  fs.writeFileSync(STATE, JSON.stringify(state), "utf8");
+  console.log(`coleta pulada por orçamento — ${orcamento.motivo}. Nenhuma chamada enviada ao adsb.lol.`);
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'publish=false\n');
+  process.exit(0);
+}
 const result = await collect(env, now);
+registrar(state, now, result.metered);
 const deuQuota = result.rows.some((r) => r.status === 'quota');
 if (deuQuota) {
   state.quotaStreak = (state.quotaStreak || 0) + 1;
@@ -125,5 +140,6 @@ const pts = result.rows.map((r) => `${r.point}: ${r.status} ${r.coherent}/${r.ai
 if (vrs) console.log(`rotas: base VRS · ${vrs.stats.asked} indicativos · ${vrs.stats.found} com rota · ${vrs.stats.notAirline} sem formato de companhia · ${vrs.stats.missingAirport} com aeroporto desconhecido`);
 else console.log('rotas: routeset do adsb.lol');
 if (result.failures?.length) console.log('ERROS:\n' + result.failures.join('\n'));
+console.log(`chamadas ao adsb.lol: ${result.metered} nesta coleta · ${orcamento.semana + result.metered} em 7 dias · ${orcamento.dia + result.metered} em 24 h`);
 console.log(`coleta ${result.runId} · rotas ${result.routeCalls} chamadas · erros ${result.errors}\n${pts}\npainel: ${publish ? 'gerado' : 'não'}\n${r2Resumo}`);
 if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `publish=${publish}\n`);
