@@ -15,6 +15,13 @@ atualização (acompanha a mudança das estações). Nuvem = quanto o pixel est�
 limpo (de 3 °C = nada a 13 °C = nuvem cheia), e o que está abaixo de -20 °C é sempre nuvem. Na
 instalação, `--preparar 3` monta essa referência com os 3 dias anteriores (o GIBS guarda 90 dias).
 
+Nuvens baixas de dia (banda visível, desde 09/12/2026): o infravermelho perde nuvem baixa, que tem
+quase a temperatura da superfície. De dia, a banda 2 (vermelho visível, 1 km) vê essas nuvens como
+mais claras que o chão. Mesma ideia da referência, ao contrário: por pixel e hora do dia, guarda o
+brilho do céu limpo (o mais escuro dos últimos dias, clareando 0,5 por atualização). Nuvem visível =
+quanto o pixel está mais claro que isso (de 15 = nada a 65 = cheia, numa escala de 0 a 255), pesando
+com o sol: nada com o sol abaixo de 5°, inteira a partir de 20°. A nuvem final é a maior das duas.
+
 Mistura: o geoestacionário vale inteiro até 55° de distância do ponto abaixo do satélite e some até
 68° (perto da borda do disco a imagem fica muito inclinada); no resto, VIIRS.
 
@@ -53,10 +60,12 @@ SATELITES = {  # longitude do ponto abaixo do satélite
     'GOES-West': -137.2,
 }
 URL_GEO = 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/{sat}_ABI_Band13_Clean_Infrared/default/{hora}/2km/4/{linha}/{coluna}.png'
+URL_VIS = 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/{sat}_ABI_Band2_Red_Visible_1km/default/{hora}/1km/4/{linha}/{coluna}.png'
 URL_PALETA = 'https://gibs.earthdata.nasa.gov/colormaps/v1.3/Clean_Longwave_Infrared_Window_Band.xml'
 ANG_CHEIO, ANG_ZERO = 55.0, 68.0  # graus de distância do ponto abaixo do satélite
 REDUCAO = 2  # referência de céu limpo a 512/2 = 256 px por bloco (~8 km); com 4 (~16 km) o litoral virava nuvem
 ESQUECER = 0.1  # °C por atualização
+CLAREAR = 0.5  # brilho (0..255) por atualização, na referência visível
 MINIMO_REF = 3  # atualizações por hora do dia antes de usar a referência (3 dias de --preparar)
 INTERVALO = 30 * 60
 VIIRS_A_CADA = 3 * 3600
@@ -93,6 +102,61 @@ def blocos_do_satelite(sublon):
             if angulo_central(la, lo, sublon).min() < ANG_ZERO:
                 out.append((l, c))
     return out
+
+
+def ponto_subsolar(quando):
+    """Latitude e longitude do ponto com o sol a pino (aproximação da NOAA, erro < 0,5°)."""
+    dia = quando.timetuple().tm_yday
+    horas = quando.hour + quando.minute / 60 + quando.second / 3600
+    g = 2 * math.pi / 365 * (dia - 1 + (horas - 12) / 24)
+    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    lon = -15 * (horas - 12 + eqt / 60)
+    return math.degrees(decl), ((lon + 180) % 360) - 180
+
+
+def elevacao_do_sol(lat, lon, quando):
+    """Altura do sol (graus) em cada pixel."""
+    slat, slon = ponto_subsolar(quando)
+    c = (np.sin(np.radians(lat)) * math.sin(math.radians(slat))
+         + np.cos(np.radians(lat)) * math.cos(math.radians(slat)) * np.cos(np.radians(lon - slon)))
+    return 90 - np.degrees(np.arccos(np.clip(c, -1, 1)))
+
+
+def reflexo_do_sol(lat, lon, quando, sublon):
+    """Graus a descontar da altura do sol perto do reflexo do sol no mar (sun glint), onde o mar fica
+    claro como nuvem e muda de lugar a cada 10 min. O reflexo fica perto do meio do caminho entre o
+    ponto com o sol a pino e o ponto abaixo do satélite. Até 15° dele, a banda visível não conta;
+    de 15° a 30°, conta aos poucos."""
+    slat, slon = ponto_subsolar(quando)
+    # meio do caminho no grande círculo
+    v1 = np.array([math.cos(math.radians(slat)) * math.cos(math.radians(slon)), math.cos(math.radians(slat)) * math.sin(math.radians(slon)), math.sin(math.radians(slat))])
+    v2 = np.array([math.cos(math.radians(sublon)), math.sin(math.radians(sublon)), 0.0])
+    m = v1 + v2
+    m /= np.linalg.norm(m)
+    glat, glon = math.degrees(math.asin(m[2])), math.degrees(math.atan2(m[1], m[0]))
+    c = np.sin(np.radians(lat)) * math.sin(math.radians(glat)) + np.cos(np.radians(lat)) * math.cos(math.radians(glat)) * np.cos(np.radians(lon - glon))
+    dist = np.degrees(np.arccos(np.clip(c, -1, 1)))
+    return (np.clip((30 - dist) / 15, 0, 1) * 90).astype(np.float32)
+
+
+def baixar_vis(sat, hora, linha, coluna):
+    """Brilho da banda visível (0..255) por pixel; NaN fora do disco."""
+    url = URL_VIS.format(sat=sat, hora=hora, linha=linha, coluna=coluna)
+    for tentativa in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                a = np.asarray(Image.open(io.BytesIO(r.read())).convert('LA'))
+                return np.where(a[..., 1] > 0, a[..., 0].astype(np.float32), np.nan)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+        except Exception as e:
+            if tentativa == 2:
+                log(f'falhou visível {sat} {hora} {linha}/{coluna}: {e}')
+        time.sleep(2 * (tentativa + 1))
+    return None
 
 
 # ---------- paleta: cor -> temperatura ----------
@@ -167,9 +231,12 @@ def hora_disponivel(sat, agora, linha, coluna):
 # ---------- estado ----------
 
 class Referencia:
-    """Temperatura de céu limpo por bloco, hora do dia e pixel (256 × 256, float16: ~3 MB por bloco)."""
+    """Céu limpo por bloco, hora do dia e pixel (256 × 256).
+    modo 'quente': temperatura (°C, float16, ~3 MB por bloco), o mais quente visto.
+    modo 'escuro': brilho visível (0..255, uint8, ~1,5 MB por bloco), o mais escuro visto."""
 
-    def __init__(self):
+    def __init__(self, modo='quente'):
+        self.modo = modo
         self.ref = {}  # (linha, coluna) -> float16 [24, 128, 128]
         self.n = {}  # (linha, coluna) -> uint16 [24] atualizações por hora
 
@@ -193,18 +260,27 @@ class Referencia:
         np.savez_compressed(tmp, **dados)
         tmp.replace(arq)
 
-    def atualizar(self, bloco, hora, temp, contar=True):
-        """Atualiza a referência com o pixel mais quente de cada quadrado REDUCAO × REDUCAO."""
+    def atualizar(self, bloco, hora, valor, contar=True):
+        """Atualiza a referência com o pixel mais quente (ou mais escuro) de cada quadrado REDUCAO × REDUCAO."""
         n = PX // REDUCAO
+        quadrados = valor.reshape(n, REDUCAO, n, REDUCAO)
         with np.errstate(invalid='ignore'), warnings.catch_warnings():
             warnings.simplefilter('ignore', RuntimeWarning)  # quadrados sem dado (fora do disco)
-            quente = np.nanmax(temp.reshape(n, REDUCAO, n, REDUCAO), axis=(1, 3))
+            agora = np.nanmax(quadrados, axis=(1, 3)) if self.modo == 'quente' else np.nanmin(quadrados, axis=(1, 3))
         if bloco not in self.ref:
-            self.ref[bloco] = np.full((24, n, n), np.nan, dtype=np.float16)
+            if self.modo == 'quente':
+                self.ref[bloco] = np.full((24, n, n), np.nan, dtype=np.float16)
+            else:
+                self.ref[bloco] = np.full((24, n, n), 255, dtype=np.uint8)  # 255 = ainda sem dado
             self.n[bloco] = np.zeros(24, dtype=np.uint16)
-        r = self.ref[bloco][hora].astype(np.float32) - ESQUECER
-        r = np.where(np.isnan(r), quente, np.fmax(r, quente))
-        self.ref[bloco][hora] = r.astype(np.float16)
+        if self.modo == 'quente':
+            r = self.ref[bloco][hora].astype(np.float32) - ESQUECER
+            r = np.where(np.isnan(r), agora, np.fmax(r, agora))
+            self.ref[bloco][hora] = r.astype(np.float16)
+        else:
+            r = np.minimum(255, self.ref[bloco][hora].astype(np.float32) + CLAREAR)
+            r = np.where(np.isnan(agora), r, np.fmin(r, agora))
+            self.ref[bloco][hora] = np.clip(np.round(r), 0, 255).astype(np.uint8)
         if contar:
             self.n[bloco][hora] += 1
 
@@ -212,7 +288,10 @@ class Referencia:
         """Referência em resolução cheia, ou None se ainda não há dias suficientes."""
         if bloco not in self.ref or self.n[bloco][hora] < MINIMO_REF:
             return None
-        return np.kron(self.ref[bloco][hora].astype(np.float32), np.ones((REDUCAO, REDUCAO), dtype=np.float32))
+        r = self.ref[bloco][hora].astype(np.float32)
+        if self.modo == 'escuro':
+            r = np.where(r >= 255, np.nan, r)
+        return np.kron(r, np.ones((REDUCAO, REDUCAO), dtype=np.float32))
 
 
 def nuvem_geo(temp, ceu):
@@ -225,6 +304,15 @@ def nuvem_geo(temp, ceu):
     return np.nan_to_num(np.fmax(base, frio), nan=0.0)
 
 
+def nuvem_visivel(brilho, ceu, elevacao):
+    """Brilho visível (e céu limpo) -> nuvem 0..1, pesada pela altura do sol."""
+    if ceu is None:
+        return None
+    n = np.clip((brilho - ceu - 15.0) / 50.0, 0, 1)
+    peso_sol = np.clip((elevacao - 5.0) / 15.0, 0, 1)
+    return np.nan_to_num(n * peso_sol, nan=0.0)
+
+
 # ---------- rodadas ----------
 
 class Atualizador:
@@ -235,8 +323,13 @@ class Atualizador:
         if not saida:
             self.s3, self.bucket = gerar.cliente_r2(), os.environ['R2_BUCKET']
         self.paleta = carregar_paleta()
-        self.referencia = Referencia()
-        self.referencia.carregar(ESTADO / 'ceu-limpo.npz')
+        # Uma referência por satélite: cada um vê o mesmo lugar de um ângulo diferente (perto da borda
+        # do disco, mais frio e mais escuro); misturar os dois criava uma faixa falsa de nuvem.
+        self.ref_ir = {sat: Referencia('quente') for sat in SATELITES}
+        self.ref_vis = {sat: Referencia('escuro') for sat in SATELITES}
+        for sat in SATELITES:
+            self.ref_ir[sat].carregar(ESTADO / f'ceu-limpo-{sat}.npz')
+            self.ref_vis[sat].carregar(ESTADO / f'ceu-escuro-{sat}.npz')
         self.viirs = {}  # (linha, coluna) -> {'dia': uint8, 'noite': uint8}
         self.viirs_em = 0
         self.cobertos = {sat: blocos_do_satelite(lon) for sat, lon in SATELITES.items()}
@@ -290,7 +383,7 @@ class Atualizador:
             log('GOES: nenhuma imagem recente no GIBS; fica a rodada anterior')
             return False
         hora_do_dia = {sat: int(h[11:13]) for sat, h in horas.items() if h}
-        contagem = {'enviados': 0, 'sem_dado': 0, 'com_referencia': 0}
+        contagem = {'enviados': 0, 'sem_dado': 0, 'com_referencia': 0, 'com_visivel': 0}
 
         def um(b):
             temps = {}
@@ -299,23 +392,40 @@ class Atualizador:
                     t = baixar_geo(sat, horas[sat], b[0], b[1], self.paleta)
                     if t is not None:
                         temps[sat] = t
-                        # bloco visto pelos dois satélites: conta uma atualização só
-                        self.referencia.atualizar(b, hora_do_dia[sat], t, contar=len(temps) == 1)
+                        self.ref_ir[sat].atualizar(b, hora_do_dia[sat], t)
             if not temps:
                 contagem['sem_dado'] += 1
                 return
+            # banda visível, só nos satélites com sol sobre o bloco
+            la, lo = centros(*b)
+            visiveis, elevacoes, brilho_do_mar = {}, {}, {}
+            for sat in temps:
+                quando = dt.datetime.strptime(horas[sat], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
+                elev = elevacao_do_sol(la, lo, quando).astype(np.float32)
+                if elev.max() < 5:
+                    continue
+                v = baixar_vis(sat, horas[sat], b[0], b[1])
+                if v is not None:
+                    self.ref_vis[sat].atualizar(b, hora_do_dia[sat], v)
+                    visiveis[sat], elevacoes[sat] = v, elev
+                    brilho_do_mar[sat] = reflexo_do_sol(la, lo, quando, SATELITES[sat])
             # por pixel, o satélite que vê de mais perto (menor ângulo); calculado na hora, para não
             # guardar 2 MB de ângulos por bloco
-            la, lo = centros(*b)
             nuvem = np.zeros((PX, PX), dtype=np.float32)
             melhor_ang = np.full((PX, PX), 999.0, dtype=np.float32)
             valido = np.zeros((PX, PX), dtype=bool)
             usou_ref = False
             for sat, t in temps.items():
                 ang = angulo_central(la, lo, SATELITES[sat]).astype(np.float32)
-                ceu = self.referencia.ceu_limpo(b, hora_do_dia[sat])
+                ceu = self.ref_ir[sat].ceu_limpo(b, hora_do_dia[sat])
                 usou_ref = usou_ref or ceu is not None
                 n = nuvem_geo(t, ceu)
+                vis = visiveis.get(sat)
+                if vis is not None:
+                    nv = nuvem_visivel(vis, self.ref_vis[sat].ceu_limpo(b, hora_do_dia[sat]), elevacoes[sat] - brilho_do_mar[sat])
+                    if nv is not None:
+                        n = np.fmax(n, nv)
+                        contagem['com_visivel'] += 1
                 usar = (~np.isnan(t)) & (ang < melhor_ang)
                 nuvem = np.where(usar, n, nuvem)
                 melhor_ang = np.where(usar, ang, melhor_ang)
@@ -336,6 +446,7 @@ class Atualizador:
         self.ultimo['geo'] = {s: h for s, h in horas.items() if h}
         log(f'GOES {", ".join(f"{s} {h[11:16]}" for s, h in horas.items() if h)} UTC: '
             f'{contagem["enviados"]} arquivos, {contagem["com_referencia"]}/{len(self.blocos_geo)} blocos já com céu limpo de referência, '
+            f'{contagem["com_visivel"]} com a banda visível, '
             f'{contagem["sem_dado"]} sem dado, {time.time() - t0:.0f} s')
         return True
 
@@ -350,29 +461,40 @@ class Atualizador:
         def um(tarefa):
             h, b = tarefa
             hora = h.strftime('%Y-%m-%dT%H:%M:%SZ')
-            primeiro = True
+            dia = None
             for sat in SATELITES:
                 if b in self.cobertos[sat]:
                     t = baixar_geo(sat, hora, b[0], b[1], self.paleta)
                     if t is not None:
-                        self.referencia.atualizar(b, h.hour, t, contar=primeiro)
-                        primeiro = False
+                        self.ref_ir[sat].atualizar(b, h.hour, t)
+                    if dia is None:
+                        la, lo = centros(b[0], b[1], 16)
+                        dia = elevacao_do_sol(la, lo, h).max() >= 5
+                    if dia:
+                        v = baixar_vis(sat, hora, b[0], b[1])
+                        if v is not None:
+                            self.ref_vis[sat].atualizar(b, h.hour, v)
 
         # em ordem de tempo, uma hora por vez (o esquecimento depende da ordem)
         for i in range(0, len(tarefas), len(alvo)):
             with ThreadPoolExecutor(self.paralelo) as ex:
                 list(ex.map(um, tarefas[i:i + len(alvo)]))
             if (i // len(alvo)) % 12 == 11:
-                self.referencia.salvar(ESTADO / 'ceu-limpo.npz')
+                self.salvar_referencias()
                 log(f'preparar: {i // len(alvo) + 1}/{len(horas)} horas, {time.time() - t0:.0f} s')
-        self.referencia.salvar(ESTADO / 'ceu-limpo.npz')
+        self.salvar_referencias()
         log(f'preparar: referência de {dias} dias pronta em {time.time() - t0:.0f} s')
+
+    def salvar_referencias(self):
+        for sat in SATELITES:
+            self.ref_ir[sat].salvar(ESTADO / f'ceu-limpo-{sat}.npz')
+            self.ref_vis[sat].salvar(ESTADO / f'ceu-escuro-{sat}.npz')
 
     def indice(self, agora):
         corpo = {
             'versao': agora.strftime('%Y%m%dT%H%MZ'),
             'geradoEm': agora.isoformat(timespec='seconds'),
-            'fonte': 'NASA GIBS · GOES-East/West ABI banda 13 (NOAA) e VIIRS NOAA-20 Clear Sky Confidence',
+            'fonte': 'NASA GIBS · GOES-East/West ABI bandas 2 e 13 (NOAA) e VIIRS NOAA-20 Clear Sky Confidence',
             'geoestacionario': self.ultimo['geo'],
             'viirs': self.ultimo['viirs'],
             'nivel': gerar.NIVEL,
@@ -390,7 +512,7 @@ class Atualizador:
             self.rodada_viirs(agora)
         if self.rodada_geo(agora) or self.ultimo['viirs'] == agora.isoformat(timespec='seconds'):
             self.indice(agora)
-        self.referencia.salvar(ESTADO / 'ceu-limpo.npz')
+        self.salvar_referencias()
 
 
 def main():
@@ -412,7 +534,8 @@ def main():
         return
     # Primeira vez na VM, sem referência guardada: atualiza o VIIRS (o mundo inteiro fica com nuvens
     # recentes) e monta a referência de 3 dias antes de começar (~1 h na VM).
-    if not (ESTADO / 'ceu-limpo.npz').exists() and not a.uma_vez:
+    faltam = [f for sat in SATELITES for f in (f'ceu-limpo-{sat}.npz', f'ceu-escuro-{sat}.npz') if not (ESTADO / f).exists()]
+    if faltam and not a.uma_vez:
         at.rodada_viirs(dt.datetime.now(dt.timezone.utc))
         at.indice(dt.datetime.now(dt.timezone.utc))
         at.preparar(3, dt.datetime.now(dt.timezone.utc))
