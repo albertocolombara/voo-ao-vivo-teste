@@ -8,8 +8,10 @@ import { openDb } from './db.mjs';
 import { collect, computeStats, renderStats, flightsResponse, chamadasPrevistas, ATTRIBUTION, AREAS } from './index.js';
 import { decidir, registrar, reconstruir } from './orcamento.mjs';
 import { criarR2 } from './r2.mjs';
-import { publicarNoR2 } from './publicar.mjs';
+import { publicarNoR2, slug } from './publicar.mjs';
+import { arquivoDeTrilhas } from './trilha.mjs';
 import { createVrsRoutes } from './routes-vrs.mjs';
+import { HistoricoDePosicoes, linhaDaColeta, gravarColeta, apagarAntigos, carregarDoDisco } from './posicoes.mjs';
 
 const PUBLISH_EVERY_MS = 55 * 60000;
 
@@ -57,6 +59,10 @@ export function carregar({ root, dataDir, outDir, sdDir, adsbKey = '', r2 = cria
   ctx.maxRun = all('SELECT COALESCE(MAX(id), 0) AS m FROM runs')[0].m;
   ctx.env = { DB, ADSBLOL_KEY: adsbKey, snapshotsLite: lerJson(ctx.LITE, {}) };
   atualizarRotas(ctx, Date.now());
+  // posições dos últimos 30 dias (src/posicoes.mjs)
+  ctx.pastaPosicoes = path.join(dataDir, 'posicoes');
+  ctx.posicoes = carregarDoDisco(ctx.pastaPosicoes, Date.now(), new HistoricoDePosicoes());
+  ctx.ultimaLimpeza = 0;
   return ctx;
 }
 
@@ -77,6 +83,42 @@ export function atualizarRotas(ctx, agora) {
   } catch (e) {
     console.warn(`rotas: falha ao carregar a base VRS (${e.message}); mantém a anterior`);
   }
+}
+
+// Posições da coleta: arquivo do dia e memória. Uma vez por dia, apaga o que passou de 30 dias.
+function guardarPosicoes(ctx, now, flightsByPoint) {
+  try {
+    const linha = linhaDaColeta(now, flightsByPoint);
+    gravarColeta(ctx.pastaPosicoes, linha);
+    ctx.posicoes.adicionar(linha);
+    // Uma vez por dia: apaga os arquivos com mais de 30 dias e remonta a memória a partir do disco
+    // (é mais simples que remover posições do meio dos arrays; leva alguns segundos).
+    if (now - ctx.ultimaLimpeza > 86_400_000) {
+      apagarAntigos(ctx.pastaPosicoes, now);
+      if (ctx.ultimaLimpeza) ctx.posicoes = carregarDoDisco(ctx.pastaPosicoes, now, new HistoricoDePosicoes());
+      ctx.ultimaLimpeza = now;
+    }
+  } catch (e) {
+    console.warn(`posições: falha ao guardar (${e.message})`);
+  }
+}
+
+// Trilha suave de cada voo, um arquivo por região (src/trilha.mjs). Erros não param a coleta.
+async function publicarTrilhas(ctx, voosPorRegiao, now) {
+  const t0 = Date.now();
+  const r = { ok: 0, voos: 0, falhas: [], ms: 0 };
+  for (const [regiao, voos] of voosPorRegiao) {
+    try {
+      const arq = arquivoDeTrilhas(slug(regiao), voos, now, ctx.posicoes);
+      r.voos += Object.keys(arq.voos).length;
+      await ctx.r2.enviar(`trilhas/${arq.regiao}.json`, JSON.stringify(arq));
+      r.ok++;
+    } catch (e) {
+      r.falhas.push(`trilhas ${regiao}: ${e.message || e}`);
+    }
+  }
+  r.ms = Date.now() - t0;
+  return r;
 }
 
 // Uma coleta, como scripts/run.mjs. Devolve o resultado da coleta, ou null se ela foi pulada.
@@ -102,6 +144,7 @@ export async function executar(ctx, now, { validar = null, forcePublish = false 
   if (ctx.vrs) Object.assign(ctx.vrs.stats, { asked: 0, found: 0, notAirline: 0, missingAirport: 0 });
   const result = await collect(env, now);
   registrar(state, now, result.metered);
+  guardarPosicoes(ctx, now, result.flightsByPoint);
   if (result.rows.some((r) => r.status === 'quota')) {
     state.quotaStreak = (state.quotaStreak || 0) + 1;
     if (state.quotaStreak >= 3) {
@@ -127,6 +170,9 @@ export async function executar(ctx, now, { validar = null, forcePublish = false 
     const { indice, falhas } = await publicarNoR2(ctx.r2, publicaveis, now, ATTRIBUTION, state.indiceR2, AREAS);
     state.indiceR2 = indice;
     r2Resumo = `R2: ${publicaveis.size - falhas.filter((f) => !f.includes('indice') && !f.startsWith('histórico')).length}/${result.flightsByPoint.size} regiões enviadas`;
+    const trilhas = await publicarTrilhas(ctx, publicaveis, now);
+    r2Resumo += ` · trilhas: ${trilhas.ok}/${publicaveis.size} regiões (${trilhas.voos} voos, ${trilhas.ms} ms)`;
+    falhas.push(...trilhas.falhas);
     if (vazias.size) r2Resumo += ` · sem aviões na resposta (mantidas): ${[...vazias].join(', ')}`;
     if (falhas.length) r2Resumo += `\nERROS R2:\n${falhas.join('\n')}`;
   }

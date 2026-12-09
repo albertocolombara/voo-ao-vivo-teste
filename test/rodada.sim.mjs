@@ -7,6 +7,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { carregar, executar } from '../src/rodada.mjs';
+import { decodificar } from '../src/trilha.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -39,4 +40,26 @@ for (const f of ['watch-active.json', 'snapshots-lite.json']) {
 const sa = JSON.parse(fs.readFileSync(path.join(A, 'data', 'state.json'))), sb = JSON.parse(fs.readFileSync(path.join(B, 'data', 'state.json')));
 assert.deepEqual(sb.chamadasAdsb, sa.chamadasAdsb, 'registro de chamadas');
 console.log(`coletor permanente = run.mjs em ${N} coletas (${a.length} linhas gravadas, ${Object.values(sa.chamadasAdsb).reduce((x, y) => x + y, 0)} chamadas registradas)`);
+// Trilhas: 40 h de coletas (a agenda do adsb.lol falso dura ~50 h) com um R2 falso;
+// confere cada arquivo trilhas/{regiao}.json enviado.
+let arquivosDeTrilha = 0, voos = 0, pontos = 0;
+const r2 = {
+  enviar: async (k, corpo) => {
+    if (!k.startsWith('trilhas/')) return;
+    arquivosDeTrilha++;
+    for (const v of Object.values(JSON.parse(corpo).voos)) {
+      const p = decodificar(v.trilha);
+      assert.ok(p.length >= 2 && p.every((q) => Math.abs(q.lat) <= 90 && Math.abs(q.lon) <= 180));
+      voos++;
+      pontos += p.length;
+    }
+  },
+};
+console.log = () => {};
+const ctx2 = carregar({ root, dataDir: path.join(out, 'trilhas', 'data'), outDir: null, sdDir: null, adsbKey: 'teste', r2 });
+for (let i = 0; i < 160; i++) { process.env.NOW = String(T0 + i * 900000); await executar(ctx2, T0 + i * 900000); }
+console.log = log;
+assert.ok(arquivosDeTrilha > 100 && voos > 0, `${arquivosDeTrilha} arquivos, ${voos} voos`);
+console.log(`trilhas: ${arquivosDeTrilha} arquivos enviados · ${voos} trilhas · ${Math.round(pontos / voos)} pontos por trilha`);
+
 fs.rmSync(out, { recursive: true, force: true });

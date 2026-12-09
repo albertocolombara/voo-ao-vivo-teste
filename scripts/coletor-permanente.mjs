@@ -25,7 +25,7 @@ const ctx = carregar({
   // A base inteira do VRS fica na memória (~150 MB): a coleta não lê o disco para achar rotas.
   precarregarRotas: process.env.TERMI_PRECARREGAR_ROTAS !== '0',
 });
-console.log(`coletor permanente: histórico e rotas carregados em ${Date.now() - t0} ms (${ctx.maxRun} coletas, ${Math.round(process.memoryUsage().rss / 1048576)} MB)`);
+console.log(`coletor permanente: histórico e rotas carregados em ${Date.now() - t0} ms (${ctx.maxRun} coletas, ${ctx.posicoes.posicoes} posições em ${ctx.posicoes.pernas} pernas, ${Math.round(process.memoryUsage().rss / 1048576)} MB)`);
 
 let validar = null;
 if (process.env.TERMI_VALIDAR_MODULO && process.env.TERMI_VALIDACAO_DIR) {
@@ -60,6 +60,6 @@ while (!parar) {
     console.error(`coleta falhou: ${e?.stack || e}`);
   }
   const mem = process.memoryUsage();
-  console.log(`memória: ${Math.round(mem.rss / 1048576)} MB (heap ${Math.round(mem.heapUsed / 1048576)} MB) · coleta em ${Math.round((Date.now() - agora) / 1000)} s`);
+  console.log(`memória: ${Math.round(mem.rss / 1048576)} MB (heap ${Math.round(mem.heapUsed / 1048576)} MB) · posições: ${ctx.posicoes.posicoes} em ${ctx.posicoes.pernas} pernas · coleta em ${Math.round((Date.now() - agora) / 1000)} s`);
 }
 process.exit(0);

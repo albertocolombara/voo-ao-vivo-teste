@@ -6,6 +6,6 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "coleta": "node --no-warnings scripts/run.mjs",
-    "test": "node --test test/r2.test.mjs test/previsao.test.mjs test/orcamento.test.mjs && node test/sim.mjs && node --no-warnings --import ./test/fake-api.mjs test/rodada.sim.mjs"
+    "test": "node --test test/r2.test.mjs test/previsao.test.mjs test/orcamento.test.mjs test/posicoes.test.mjs test/trilha.test.mjs && node test/sim.mjs && node --no-warnings --import ./test/fake-api.mjs test/rodada.sim.mjs"
   }
 }
