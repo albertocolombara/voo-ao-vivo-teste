@@ -37,7 +37,17 @@ for (let i = 0; i < 1400; i++) {
   flights.push({ hex: 'h' + i, cs: 'TST' + i, o, d, gs, start: T0 - 10 * 3600000 + rnd() * 50 * 3600000, dur, wrong: rnd() < 0.2 });
 }
 const now = () => Number(process.env.NOW || Date.now());
-const callRnd = () => Math.abs(Math.sin(now() / 1000 + (callRnd.n = (callRnd.n || 0) + 1))) % 1;
+// O contador recomeça a cada horário (NOW), para um processo permanente sortear igual a um por coleta.
+const callRnd = () => {
+  if (callRnd.t !== now()) { callRnd.t = now(); callRnd.n = 0; }
+  return Math.abs(Math.sin(now() / 1000 + ++callRnd.n)) % 1;
+};
+
+// Math.random determinístico, recomeçando a cada horário (o sorteio dos voos acompanhados usa Math.random).
+Math.random = () => {
+  if (Math.random.t !== now()) { Math.random.t = now(); Math.random.s = now() % 2147483647 || 1; }
+  return (Math.random.s = (Math.random.s * 16807) % 2147483647) / 2147483647;
+};
 
 globalThis.fetch = async (url, opts = {}) => {
   url = String(url);

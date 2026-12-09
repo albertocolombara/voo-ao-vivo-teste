@@ -114,5 +114,21 @@ export function createVrsRoutes(dir) {
     };
   }
 
-  return { lookup, stats, airportCount: airports.size };
+  // Carrega todos os arquivos de rotas de uma vez (usado pelo coletor permanente: evita ler o
+  // disco durante a coleta e mantém a base inteira na memória).
+  function preload() {
+    for (const letter of fs.readdirSync(routesDir)) {
+      const folder = path.join(routesDir, letter);
+      if (!fs.statSync(folder).isDirectory()) continue;
+      for (const f of fs.readdirSync(folder)) {
+        const file = path.join(folder, f);
+        if (f.endsWith('.csv') && !files.has(file)) files.set(file, new Map(readCsv(file).map((r) => [r.Callsign, r.AirportCodes])));
+      }
+    }
+    let rotas = 0;
+    for (const m of files.values()) rotas += m.size;
+    return rotas;
+  }
+
+  return { lookup, preload, stats, airportCount: airports.size };
 }
