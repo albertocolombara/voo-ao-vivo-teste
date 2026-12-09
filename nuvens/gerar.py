@@ -79,6 +79,31 @@ def nuvem(indices):
     return np.where(indices == 0, 0, np.clip(v, 0, 255)).astype(np.uint8)
 
 
+def passagens_do_bloco(linha, coluna, hoje, ontem):
+    """Nuvem (0..255) das passagens de dia e de noite de um bloco, ou None se o GIBS falhar.
+    Também usado pelo atualizador de nuvens ao vivo (nuvens/ao_vivo.py)."""
+    passagens = {}
+    cobertura = {}
+    for nome, camada in CAMADAS.items():
+        h = baixar(camada, hoje.isoformat(), linha, coluna)
+        o = baixar(camada, ontem.isoformat(), linha, coluna)
+        cobertura[nome] = int((h > 0).sum()) if h is not None else 0
+        passagens[nome] = mais_recente(h, o)
+    dia, noite = passagens['dia'], passagens['noite']
+    if dia is None and noite is None:
+        return None
+    # Onde uma passagem não tem dado, usa a outra.
+    if dia is None:
+        dia = noite
+    if noite is None:
+        noite = dia
+    return {
+        'dia': nuvem(np.where(dia > 0, dia, noite)),
+        'noite': nuvem(np.where(noite > 0, noite, dia)),
+        'cobertura_hoje': cobertura,
+    }
+
+
 def webp_cinza(a):
     buf = io.BytesIO()
     Image.fromarray(a, mode='L').save(buf, 'WEBP', quality=QUALIDADE, method=6)
@@ -128,28 +153,16 @@ def main():
 
     def bloco(lc):
         linha, coluna = lc
-        passagens = {}
-        for nome, camada in CAMADAS.items():
-            h = baixar(camada, hoje.isoformat(), linha, coluna)
-            o = baixar(camada, ontem.isoformat(), linha, coluna)
-            if h is not None:
-                with trava:
-                    cont['cobertura_hoje'][nome] += int((h > 0).sum())
-            passagens[nome] = mais_recente(h, o)
-        dia, noite = passagens['dia'], passagens['noite']
-        if dia is None and noite is None:
+        r = passagens_do_bloco(linha, coluna, hoje, ontem)
+        if r is None:
             with trava:
                 cont['falhas'] += 1
             return  # fica o bloco anterior no R2
-        # Onde uma passagem não tem dado, usa a outra.
-        if dia is None:
-            dia = noite
-        if noite is None:
-            noite = dia
-        dia_cheio = np.where(dia > 0, dia, noite)
-        noite_cheia = np.where(noite > 0, noite, dia)
-        for nome, ind in (('dia', dia_cheio), ('noite', noite_cheia)):
-            corpo = webp_cinza(nuvem(ind))
+        with trava:
+            for nome in CAMADAS:
+                cont['cobertura_hoje'][nome] += r['cobertura_hoje'][nome]
+        for nome in CAMADAS:
+            corpo = webp_cinza(r[nome])
             gravar(f'nuvens/{nome}/{linha}/{coluna}.webp', corpo, 'image/webp', CACHE_BLOCO)
             with trava:
                 cont['enviados'] += 1
