@@ -1,7 +1,8 @@
 // node --test test/trilha.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trilhaSuave, codificar, decodificar, distanciaKm, rumo, aoLongoAtraves, pontoAoLongo, destino } from '../src/trilha.mjs';
+import { trilhaSuave, codificar, decodificar, distanciaKm, rumo, aoLongoAtraves, pontoAoLongo, destino, arquivoDeTrilhas } from '../src/trilha.mjs';
+import { HistoricoDePosicoes } from '../src/posicoes.mjs';
 
 // Voo "verdadeiro": GRU → um ponto a 2.400 km, fazendo um arco que se afasta até 180 km do grande
 // círculo (como uma aerovia que contorna um espaço aéreo). Posição a cada minuto.
@@ -71,4 +72,29 @@ test('rumo absurdo (espera, curva de 180°) não faz a trilha dar laço', () => 
   const a = { lat: 0, lon: 0, trk: 270 }, b = { lat: 0, lon: 3, trk: 90 };
   const t = trilhaSuave(null, [a, b]);
   for (const p of t) assert.ok(Math.abs(p.lat) < 0.01);
+});
+
+test('rota prevista: com outros dias, o trecho que falta segue o caminho deles, não a linha reta', () => {
+  const H = new HistoricoDePosicoes();
+  const DIA = 86_400_000;
+  const T = Date.UTC(2026, 11, 9, 12);
+  const caminho = verdadeiro(150);
+  // 5 dias anteriores do mesmo voo, posição a cada 15 min
+  for (let d = 5; d >= 1; d--) {
+    caminho.forEach((p, i) => {
+      if (i % 15 === 0) H.adicionar({ t: Math.floor((T - d * DIA + i * 60_000) / 1000), v: [['h' + d, 'TAM1', 'SBGR', 'SBRF', p.lat, p.lon, 35000, 450, Math.round(p.trk)]] });
+    });
+  }
+  // hoje: visto só no começo
+  for (const i of [10, 30]) H.adicionar({ t: Math.floor((T + i * 60_000) / 1000), v: [['hoje', 'TAM1', 'SBGR', 'SBRF', caminho[i].lat, caminho[i].lon, 35000, 450, Math.round(caminho[i].trk)]] });
+  const voo = { hex: 'hoje', cs: 'TAM1', o: { icao: 'SBGR', ...ORIGEM }, d: { icao: 'SBRF', lat: FIM.lat, lon: FIM.lon } };
+  const arq = arquivoDeTrilhas('sao-paulo', [voo], T + 31 * 60_000, H);
+  const v = arq.voos.hoje;
+  assert.equal(v.diasDeGuia, 5);
+  assert.ok(v.restanteComGuia);
+  const resto = caminho.slice(30);
+  const e = { previsto: erroMedio(resto, decodificar(v.restante)), reta: erroMedio(resto, [caminho[30], FIM]) };
+  console.log('rota prevista, erro médio (km):', Object.fromEntries(Object.entries(e).map(([k, x]) => [k, Math.round(x)])), '·', v.restanteKm, 'km pelo caminho,', v.restanteRetaKm, 'em linha reta');
+  assert.ok(e.previsto < e.reta * 0.5, JSON.stringify(e));
+  assert.ok(v.restanteKm > v.restanteRetaKm);
 });

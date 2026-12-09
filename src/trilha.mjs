@@ -126,6 +126,13 @@ export function trecho(a, b, { trkA = null, trkB = null, guia = null, passoKm = 
   return out;
 }
 
+/** Comprimento de uma linha de pontos, em km. */
+export function comprimento(pontos) {
+  let km = 0;
+  for (let i = 1; i < pontos.length; i++) km += distanciaKm(pontos[i - 1], pontos[i]);
+  return km;
+}
+
 /** Recorta das pernas anteriores só os pontos de cada uma (para o guia). */
 const pontosDasPernas = (pernas) => pernas.map((p) => p.pontos());
 
@@ -213,7 +220,9 @@ const codigoAeroporto = (a) => (a?.icao || a?.iata || '').toUpperCase();
  * até a posição atual. `historico` é o HistoricoDePosicoes do coletor permanente.
  * Formato (proposta, versão 1):
  *   { versao, regiao, geradoEm, precisao: 5,
- *     voos: { [hex]: { callsign, desde, posicoes, diasDeGuia, trilha: "<polyline>" } } }
+ *     voos: { [hex]: { callsign, desde, posicoes, diasDeGuia, trilha: "<polyline>",
+ *       restante?: "<polyline>", restanteKm?, restanteRetaKm?, restanteComGuia? } } }
+ *   `trilha` vai da origem até a última posição medida; `restante`, dessa posição até o destino.
  */
 export function arquivoDeTrilhas(regiaoSlug, voos, agora, historico, { maxDiasDeGuia = 10 } = {}) {
   const saida = {};
@@ -231,13 +240,27 @@ export function arquivoDeTrilhas(regiaoSlug, voos, agora, historico, { maxDiasDe
     const origem = Number.isFinite(f.o?.lat) && Number.isFinite(f.o?.lon) ? { lat: f.o.lat, lon: f.o.lon } : null;
     const pontos = trilhaSuave(origem, posicoes, anteriores);
     if (pontos.length < 2) continue;
-    saida[f.hex] = {
+    const item = {
       callsign: f.cs,
       desde: new Date(posicoes[0].t).toISOString(),
       posicoes: posicoes.length,
       diasDeGuia: anteriores.length,
       trilha: codificar(pontos),
     };
+    // Rota prevista: da última posição até o destino, saindo no rumo atual e seguindo o caminho
+    // que o voo costuma fazer (com 3 dias ou mais de histórico); sem histórico, curva suave até
+    // o grande círculo.
+    const ultima = posicoes[posicoes.length - 1];
+    const chegada = Number.isFinite(f.d?.lat) && Number.isFinite(f.d?.lon) ? { lat: f.d.lat, lon: f.d.lon } : null;
+    if (chegada && distanciaKm(ultima, chegada) > 30) {
+      const guia = guiaDosOutrosDias(ultima, chegada, anteriores);
+      const restante = [{ lat: ultima.lat, lon: ultima.lon }, ...trecho(ultima, chegada, { trkA: ultima.trk, guia })];
+      item.restante = codificar(restante);
+      item.restanteKm = Math.round(comprimento(restante));
+      item.restanteRetaKm = Math.round(distanciaKm(ultima, chegada));
+      item.restanteComGuia = !!guia;
+    }
+    saida[f.hex] = item;
   }
   return { versao: 1, regiao: regiaoSlug, geradoEm: new Date(agora).toISOString(), precisao: 5, voos: saida };
 }
