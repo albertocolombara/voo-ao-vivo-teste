@@ -65,7 +65,36 @@ test('numa lacuna longa (avião fora da cobertura), os outros dias trazem a tril
   };
   console.log('lacuna de 2 h, erro médio (km):', Object.fromEntries(Object.entries(e).map(([k, v]) => [k, Math.round(v)])));
   assert.ok(e.soRumo < e.reta, JSON.stringify(e));
-  assert.ok(e.comOutrosDias < e.soRumo * 0.5, JSON.stringify(e));
+  // Com o rumo inteiro nas pontas, só o rumo já chega perto; os outros dias não podem piorar.
+  assert.ok(e.comOutrosDias <= e.soRumo && e.comOutrosDias < e.reta * 0.1, JSON.stringify(e));
+});
+
+test('sem quina: a linha muda pouco de rumo ao passar por cada posição medida', () => {
+  const real = verdadeiro(150);
+  const amostras = real.filter((_, i) => i > 0 && i % 30 === 0);
+  const t = trilhaSuave(ORIGEM, amostras);
+  let pior = 0;
+  for (let i = 1; i < t.length - 1; i++) {
+    if (distanciaKm(t[i - 1], t[i]) < 5 || distanciaKm(t[i], t[i + 1]) < 5) continue;
+    const giro = Math.abs((((rumo(t[i], t[i + 1]) - rumo(t[i - 1], t[i])) + 540) % 360) - 180);
+    pior = Math.max(pior, giro);
+  }
+  assert.ok(pior < 8, `maior giro entre dois pedaços: ${pior.toFixed(1)}°`);
+});
+
+test('lacuna longa da origem: a chegada na primeira posição não faz quina', () => {
+  // ~4.500 km sem posição (como Doha → Bélgica) e depois posições num rumo ~24° diferente da corda.
+  const origem = { lat: 25.27, lon: 51.6 };
+  const p1 = { lat: 50.9, lon: 4.0, trk: 262 };
+  const p2 = destino(p1, 262, 350); p2.trk = 264;
+  const p3 = destino(p2, 264, 350); p3.trk = 262;
+  const t = trilhaSuave(origem, [p1, p2, p3]);
+  let pior = 0;
+  for (let i = 1; i < t.length - 1; i++) {
+    const giro = Math.abs((((rumo(t[i], t[i + 1]) - rumo(t[i - 1], t[i])) + 540) % 360) - 180);
+    pior = Math.max(pior, giro);
+  }
+  assert.ok(pior < 8, `maior giro: ${pior.toFixed(1)}°`);
 });
 
 test('rumo absurdo (espera, curva de 180°) não faz a trilha dar laço', () => {

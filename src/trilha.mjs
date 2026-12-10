@@ -104,9 +104,10 @@ export function trecho(a, b, { trkA = null, trkB = null, guia = null, passoKm = 
   const tangente = (trk, rumoLocal) => {
     if (trk === null || trk === undefined) return 0;
     const ang = difAngulo(trk, rumoLocal);
-    // Metade da inclinação medida: o rumo é uma amostra instantânea e pode refletir uma curva
-    // curta; com a inclinação inteira a curva passava do ponto em trechos longos.
-    return Math.abs(ang) > 75 ? 0 : Math.tan(rad(ang)) * L * 0.5;
+    if (Math.abs(ang) > 75) return 0;
+    // Inclinação inteira, limitada a 40°: a linha chega e sai de cada posição no mesmo rumo,
+    // sem quina. O limite evita que um rumo instantâneo (curva curta) faça a linha passar do ponto.
+    return Math.tan(rad(Math.max(-40, Math.min(40, ang)))) * L;
   };
   const m0 = tangente(trkA, rumo(a, b));
   const m1 = tangente(trkB, (rumo(b, a) + 180) % 360);
@@ -137,18 +138,41 @@ export function comprimento(pontos) {
 const pontosDasPernas = (pernas) => pernas.map((p) => p.pontos());
 
 /**
+ * Rumo usado em cada posição, o mesmo para o trecho que chega e o que sai (assim a linha não
+ * quebra). O medido, quando concorda com o caminho (até 60° da média das duas cordas); senão,
+ * a média das cordas, como numa curva de Catmull-Rom.
+ */
+function rumosNasPosicoes(origem, posicoes) {
+  return posicoes.map((p, i) => {
+    const antes = i > 0 ? posicoes[i - 1] : origem && distanciaKm(origem, p) > 30 ? origem : null;
+    const depois = posicoes[i + 1] ?? null;
+    const cordas = [];
+    if (antes && distanciaKm(antes, p) > 1) cordas.push((rumo(p, antes) + 180) % 360);
+    if (depois && distanciaKm(p, depois) > 1) cordas.push(rumo(p, depois));
+    let media = null;
+    if (cordas.length === 2) media = (cordas[0] + difAngulo(cordas[1], cordas[0]) / 2 + 360) % 360;
+    else if (cordas.length === 1) media = cordas[0];
+    const medido = Number.isFinite(p.trk) && p.trk >= 0 ? p.trk : null;
+    if (medido === null) return media;
+    if (media === null || Math.abs(difAngulo(medido, media)) <= 60) return medido;
+    return media;
+  });
+}
+
+/**
  * Trilha suave da origem até a última posição conhecida.
  * `posicoes`: posições desta perna em ordem de tempo ({lat, lon, trk}).
  * `anteriores`: listas de posições do mesmo voo em outros dias.
  */
 export function trilhaSuave(origem, posicoes, anteriores = [], opcoes = {}) {
   if (!posicoes.length) return [];
+  const rumos = rumosNasPosicoes(origem, posicoes);
   const pontos = [];
   const primeiro = posicoes[0];
   if (origem && distanciaKm(origem, primeiro) > 30) {
     pontos.push({ lat: origem.lat, lon: origem.lon });
     const guia = guiaDosOutrosDias(origem, primeiro, anteriores, opcoes);
-    pontos.push(...trecho(origem, primeiro, { trkB: primeiro.trk, guia, ...opcoes }));
+    pontos.push(...trecho(origem, primeiro, { trkB: rumos[0], guia, ...opcoes }));
   } else {
     pontos.push({ lat: primeiro.lat, lon: primeiro.lon });
   }
@@ -156,7 +180,7 @@ export function trilhaSuave(origem, posicoes, anteriores = [], opcoes = {}) {
     const a = posicoes[i - 1];
     const b = posicoes[i];
     const guia = guiaDosOutrosDias(a, b, anteriores, opcoes);
-    pontos.push(...trecho(a, b, { trkA: a.trk, trkB: b.trk, guia, ...opcoes }));
+    pontos.push(...trecho(a, b, { trkA: rumos[i - 1], trkB: rumos[i], guia, ...opcoes }));
   }
   return pontos;
 }
